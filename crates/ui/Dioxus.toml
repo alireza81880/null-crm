@@ -1,0 +1,19 @@
+[application]
+name = "null-crm-ui"
+out_dir = "dist"
+public_dir = "public"
+
+[web.app]
+title = "Null CRM | مدیریت هوشمند مشتری"
+
+[web.watcher]
+watch_path = ["src", "assets"]
+reload_html = true
+index_on_404 = true
+
+[web.resource]
+style = []
+script = []
+
+[web.resource.dev]
+script = []

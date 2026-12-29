@@ -1,0 +1,39 @@
+[package]
+name = "null-crm-ui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Null CRM web UI (Dioxus 0.7, Aurora design system)"
+
+[[bin]]
+name = "null-crm-ui"
+path = "src/main.rs"
+
+[dependencies]
+dioxus = { version = "0.7", features = ["web", "router"] }
+null-crm-shared = { path = "../shared" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+chrono = { version = "0.4", features = ["serde", "wasmbind"] }
+uuid = { workspace = true, features = ["js"] }
+gloo-net = { version = "0.6", features = ["http"] }
+gloo-timers = { version = "0.3", features = ["futures"] }
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+js-sys = "0.3"
+web-sys = { version = "0.3", features = [
+    "Window",
+    "Document",
+    "Element",
+    "HtmlElement",
+    "HtmlInputElement",
+    "Storage",
+    "EventSource",
+    "MessageEvent",
+    "EventTarget",
+    "Event",
+    "RequestCredentials",
+    "KeyboardEvent",
+    "Location",
+] }
+console_error_panic_hook = "0.1"
