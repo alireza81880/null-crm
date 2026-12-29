@@ -2495,6 +2495,7 @@ dependencies = [
  "chrono",
  "console_error_panic_hook",
  "dioxus",
+ "futures-util",
  "gloo-net",
  "gloo-timers",
  "js-sys",

@@ -1,12 +1,23 @@
 //! API client (fetch via gloo-net) with automatic refresh-cookie rehydration.
 
+use std::cell::RefCell;
+
 use dioxus::prelude::WritableExt;
+use futures_util::future::{LocalBoxFuture, Shared};
+use futures_util::FutureExt;
 use gloo_net::http::Request;
 use null_crm_shared::dto::{Slot, Tenant, TokenPair, User};
 use serde_json::Value;
 use web_sys::RequestCredentials;
 
 use crate::state::AppCtx;
+
+type RefreshFuture = Shared<LocalBoxFuture<'static, Result<Tenant, ApiError>>>;
+
+thread_local! {
+    /// The single in-flight refresh shared by every concurrent caller in this tab.
+    static REFRESH_IN_FLIGHT: RefCell<Option<RefreshFuture>> = const { RefCell::new(None) };
+}
 
 pub const API_BASE: &str = match option_env!("NULL_CRM_API_BASE") {
     Some(v) => v,
@@ -121,8 +132,7 @@ fn apply_token_pair(mut ctx: AppCtx, pair: &TokenPair) {
     session.user = Some(pair.user.clone());
 }
 
-/// Refresh the access token using the httpOnly refresh cookie. Updates the session on success.
-pub async fn try_refresh(mut ctx: AppCtx) -> Result<Tenant, ApiError> {
+async fn do_refresh(mut ctx: AppCtx) -> Result<Tenant, ApiError> {
     let resp = raw_call("POST", "/auth/refresh", Some(&serde_json::json!({})), None).await?;
     if resp.status != 200 {
         return Err(ApiError::from_response(resp.status, &resp.body));
@@ -148,6 +158,22 @@ pub async fn try_refresh(mut ctx: AppCtx) -> Result<Tenant, ApiError> {
         session.initialized = true;
     }
     Ok(tenant)
+}
+
+/// Refresh the access token using the httpOnly refresh cookie. Updates the session on success.
+///
+/// Single-flight: every concurrent caller in the tab awaits the same HTTP request. Without
+/// this, parallel 401s would present the same rotating refresh token more than once and the
+/// server would (correctly) revoke the whole token family as a reuse attack.
+pub async fn try_refresh(ctx: AppCtx) -> Result<Tenant, ApiError> {
+    if let Some(in_flight) = REFRESH_IN_FLIGHT.with(|cell| cell.borrow().clone()) {
+        return in_flight.await;
+    }
+    let shared = do_refresh(ctx).boxed_local().shared();
+    REFRESH_IN_FLIGHT.with(|cell| *cell.borrow_mut() = Some(shared.clone()));
+    let result = shared.await;
+    REFRESH_IN_FLIGHT.with(|cell| *cell.borrow_mut() = None);
+    result
 }
 
 /// Called once at startup: tries to restore the session from the refresh cookie.
