@@ -39,6 +39,7 @@ Tenant فقط از credential (JWT / API Key) استخراج می‌شود؛ ه�
 | `crates/ui` | رابط کاربری وب با Dioxus 0.7 + طراحی «Aurora» (RTL، Vazirmatn FD، JetBrains Mono، حالت dark-first شیشه‌ای) |
 | `docker/`، `Dockerfile`، `docker-compose.yml`، `Caddyfile` | استقرار: Caddy → server:8080 → postgres:16 |
 | `ci/github-actions.yml` | تعریف گیت‌های CI: fmt، clippy، تست‌ها (شامل isolation)، تست و build UI، build داکر — برای فعال‌سازی در GitHub به `.github/workflows/ci.yml` کپی شود |
+| `docs/ui-research.md` | گزارش تحقیق UI (منابع رسمی، یافته‌ها و تصمیم‌های پیاده‌سازی‌شده) |
 | `scripts/test.ps1`، `scripts/build-ui.ps1`، `scripts/serve-ui.mjs` | اجرای تست‌ها، build پاک UI (با `index.html` تمیز و کپی به `crates/ui/dist`) و سرو استاتیک |
 
 ## تصاویر (UI واقعی، Dioxus 0.7 + Aurora)
@@ -51,6 +52,10 @@ Tenant فقط از credential (JWT / API Key) استخراج می‌شود؛ ه�
 |---|---|
 | ![تقویم](docs/screenshots/calendar.png) | ![تنظیمات](docs/screenshots/settings-general.png) |
 
+| جزئیات سرنخ (دراور) | منابع (تنظیمات) |
+|---|---|
+| ![جزئیات سرنخ](docs/screenshots/lead-drawer.png) | ![منابع](docs/screenshots/settings-resources.png) |
+
 | فرم هویت (لینک پیامکی) | تأیید نهایی |
 |---|---|
 | ![فرم هویت](docs/screenshots/identity-form.png) | ![تأیید](docs/screenshots/identity-success.png) |
@@ -58,6 +63,15 @@ Tenant فقط از credential (JWT / API Key) استخراج می‌شود؛ ه�
 | ساعات کاری | داشبورد Tenant دوم (تم بنفش املاک) |
 |---|---|
 | ![ساعات کاری](docs/screenshots/settings-hours.png) | ![املاک](docs/screenshots/dashboard-real-estate.png) |
+
+## آیکون‌های اختصاصی «Null Aurora»، حرکت و تجربه کاربری
+
+- **مجموعه آیکون اختصاصی**: ۳۸ آیکون SVG دست‌ساز در `crates/ui/src/icons.rs` با زبان طراحی واحد: بوم ۲۴×۲۴ با حاشیه امن ۲px، استروک ۱٫۷۵ با سرها و اتصال‌های گرد، شعاع گوشه‌های ۳/۲/۱px، حداکثر ~۵ المان در هر آیکون، لایه دو-تون (`fill-opacity` حدود ۸–۱۲٪) و «نقطه Null» به‌عنوان امضای مجموعه. هیچ کتابخانه آیکون خارجی استفاده نشده است.
+- **توکن‌های حرکت** در `crates/ui/assets/aurora.css`: `--motion-fast: 150ms`، `--motion-base: 200ms`، `--motion-medium: 250ms`، `--motion-slow: 300ms`، `--ease-out: cubic-bezier(0.2, 0, 0, 1)` و `--ease-out-expo: cubic-bezier(0.05, 0.7, 0.1, 1)`.
+- **انیمیشن‌ها**: ورود صفحه (fade + slide 8px)، ورود پله‌ای کارت‌های KPI (Stagger ۴۰ms) همراه شمارش عددی، ورود/خروج Toast (۴۰۰۰ms + ۲۰۰ms خروج)، Scale-in مودال، Slide-in دراور، Drop-flash روی کارت جابه‌جا‌شده کانبان، Pulse روی نشانگر زنده، و بازخورد Press (scale 0.97) روی دکمه‌ها/کارت‌ها. همه انیمیشن‌ها با `prefers-reduced-motion` غیرفعال می‌شوند.
+- **دسترس‌پذیری**: Command Palette به‌صورت combobox/listbox با `↑/↓`، `Enter`، `Esc` و `aria-activedescendant`؛ بستن مودال و دراور با `Esc`؛ فوکوس اولیه داخل دیالوگ؛ `aria-live` برای Toastها و اعلام انتقال سرنخ‌ها در کانبان؛ برچسب‌های `aria-label` برای دکمه‌های آیکونی و کنترل‌های زمان.
+- **متن‌ها**: پیام‌های Toast و خطاها «چه چیزی + چه کاری» را می‌گویند (مثل «سرنخ «زهرا موسوی» به «در تماس» منتقل شد»)، دکمه‌ها فعل + مفعول هستند و وضعیت خالی همیشه یک اقدام اصلی پیشنهاد می‌دهد (حالت خالی سرنخ‌ها با دکمه «ساخت اولین سرنخ»).
+- منبع و دلیل هر تصمیم در `docs/ui-research.md` ثبت شده است.
 
 ## پاسخگویی (Responsive)
 
