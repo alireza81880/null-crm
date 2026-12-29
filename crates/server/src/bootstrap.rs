@@ -498,11 +498,12 @@ pub async fn seed_demo(
         )
         .await?;
 
+        let now = Utc::now();
         let call1 = seed_call(
             admin_pool,
             tid,
             "09151110011",
-            at(9, 5),
+            now - Duration::minutes(52),
             132,
             "نوبت معاینه",
             "booked",
@@ -514,7 +515,7 @@ pub async fn seed_demo(
             admin_pool,
             tid,
             "09151110012",
-            at(9, 40),
+            now - Duration::minutes(38),
             95,
             "هزینه جرم‌گیری",
             "lead_created",
@@ -526,7 +527,7 @@ pub async fn seed_demo(
             admin_pool,
             tid,
             "09151110013",
-            at(10, 15),
+            now - Duration::minutes(24),
             48,
             "درد شدید دندان",
             "transferred",
@@ -538,7 +539,7 @@ pub async fn seed_demo(
             admin_pool,
             tid,
             "09151110014",
-            at(10, 50),
+            now - Duration::minutes(12),
             20,
             "ساعات کاری",
             "faq",
@@ -550,7 +551,7 @@ pub async fn seed_demo(
             admin_pool,
             tid,
             "09151110015",
-            at(11, 20),
+            now - Duration::minutes(4),
             0,
             "تماس بی‌پاسخ",
             "missed",
@@ -764,11 +765,12 @@ pub async fn seed_demo(
         let _r_room =
             seed_resource(admin_pool, tid, "اتاق جلسه", "room", &[s_contract], false).await?;
 
+        let now = Utc::now();
         let _c1 = seed_call(
             admin_pool,
             tid,
             "09152220011",
-            at(9, 30),
+            now - Duration::minutes(44),
             210,
             "خرید آپارتمان",
             "booked",
@@ -780,7 +782,7 @@ pub async fn seed_demo(
             admin_pool,
             tid,
             "09152220012",
-            at(10, 10),
+            now - Duration::minutes(26),
             80,
             "فروش ملک",
             "lead_created",
@@ -792,7 +794,7 @@ pub async fn seed_demo(
             admin_pool,
             tid,
             "09152220013",
-            at(11, 0),
+            now - Duration::minutes(7),
             0,
             "تماس بی‌پاسخ",
             "missed",

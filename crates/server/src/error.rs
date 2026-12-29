@@ -109,8 +109,8 @@ impl ApiError {
         Self::new(
             StatusCode::INTERNAL_SERVER_ERROR,
             "internal_error",
-            "خطای داخلی سرور رخ داد",
-            Some("لطفاً دوباره تلاش کنید"),
+            "سرور درخواست را کامل نکرد",
+            Some("دوباره تلاش کنید."),
         )
     }
 
@@ -147,7 +147,7 @@ impl IntoResponse for ApiError {
         let mut body = serde_json::to_value(&problem).unwrap_or_else(|_| {
             serde_json::json!({
                 "type": "about:blank",
-                "title": "خطای داخلی سرور رخ داد",
+                "title": "سرور درخواست را کامل نکرد",
                 "status": 500,
                 "code": "internal_error"
             })
