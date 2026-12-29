@@ -38,7 +38,7 @@ Tenant فقط از credential (JWT / API Key) استخراج می‌شود؛ ه�
 | `crates/server` | API با axum 0.8 + SQLx 0.8 + PostgreSQL 16؛ migrationها در `crates/server/migrations`؛ باینری‌های `null-crm-server`، `admin` و `demo-sim` |
 | `crates/ui` | رابط کاربری وب با Dioxus 0.7 + طراحی «Aurora» (RTL، Vazirmatn FD، JetBrains Mono، حالت dark-first شیشه‌ای) |
 | `docker/`، `Dockerfile`، `docker-compose.yml`، `Caddyfile` | استقرار: Caddy → server:8080 → postgres:16 |
-| `.github/workflows/ci.yml` | گیت‌های CI: fmt، clippy، تست‌ها (شامل isolation)، تست و build UI، build داکر |
+| `ci/github-actions.yml` | تعریف گیت‌های CI: fmt، clippy، تست‌ها (شامل isolation)، تست و build UI، build داکر — برای فعال‌سازی در GitHub به `.github/workflows/ci.yml` کپی شود |
 | `scripts/test.ps1`، `scripts/build-ui.ps1`، `scripts/serve-ui.mjs` | اجرای تست‌ها، build پاک UI (با `index.html` تمیز و کپی به `crates/ui/dist`) و سرو استاتیک |
 
 ## تصاویر (UI واقعی، Dioxus 0.7 + Aurora)
@@ -186,8 +186,7 @@ X-Null-Signature = hex(HMAC-SHA256(api_key, canonical))
 ## داکر
 ```powershell
 # ساخت UI و قرار دادن خروجی در crates/ui/dist (برای سرو از طریق سرور)
-cd crates/ui; $env:NULL_CRM_API_BASE="http://localhost:8080/api/v1"; dx build --web --release
-# خروجی public را در crates/ui/dist کپی کنید
+.\scripts\build-ui.ps1 -ApiBase "http://localhost:8080/api/v1" -Release
 docker compose up --build
 ```
 سرویس‌ها: `postgres` (با اسکریپت `docker/postgres-init.sh` برای ساخت نقش `null_crm_app`)، `server` (پورت ۸۰۸۰) و `caddy` (پورت ۸۰؛ برای TLS واقعی دامنه را در `Caddyfile` بگذارید).
