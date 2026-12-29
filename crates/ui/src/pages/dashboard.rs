@@ -196,7 +196,7 @@ pub fn Dashboard() -> Element {
                     div { class: "stat-value",
                         CountUp { target: conversion, percent: true }
                     }
-                    div { class: "stat-sub", "نسبت تماس‌های منجر به اقدام ثبت‌شده" }
+                    div { class: "stat-sub", "سهم تماس‌های منجر به اقدام ثبت‌شده" }
                 }
             }
 
@@ -267,13 +267,16 @@ pub fn Dashboard() -> Element {
                     }
                 }
 
-                section { class: "panel glass", aria_label: "فید زنده تماس‌ها",
+                section { class: "panel glass", aria_label: "تماس‌های اخیر",
                     div { class: "panel-head",
                         div { class: "panel-title",
-                            span { class: "live-dot" }
-                            span { "فید زنده تماس‌ها" }
+                            Icon { name: "phone", size: 18 }
+                            span { "تماس‌های اخیر" }
                         }
-                        span { class: "panel-hint", "به‌روزرسانی خودکار با SSE" }
+                        span { class: "panel-hint live-hint",
+                            span { class: "live-dot" }
+                            span { "به‌روزرسانی زنده" }
+                        }
                     }
                     if calls.read().is_empty() {
                         EmptyState {

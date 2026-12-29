@@ -1,11 +1,48 @@
 //! Shared UI components (Aurora design system).
 
 use dioxus::prelude::*;
+use wasm_bindgen::closure::Closure;
+use wasm_bindgen::JsCast;
+use web_sys::{HtmlElement, KeyboardEvent};
 
 use crate::format::{fa_number_f64, fa_percent};
 use crate::icons::Icon;
 use crate::state::AppCtx;
 
+/// Keeps a window `keydown` listener alive while the value is held and removes it on drop.
+/// The inner value is shared via `Rc` so the wrapper can be `Clone` as required by `use_hook`.
+#[derive(Clone)]
+pub struct WindowKeyListener {
+    _inner: std::rc::Rc<WindowKeyListenerInner>,
+}
+
+struct WindowKeyListenerInner {
+    window: web_sys::Window,
+    closure: Closure<dyn FnMut(KeyboardEvent)>,
+}
+
+impl WindowKeyListener {
+    pub fn new(window: web_sys::Window, closure: Closure<dyn FnMut(KeyboardEvent)>) -> Self {
+        let _ =
+            window.add_event_listener_with_callback("keydown", closure.as_ref().unchecked_ref());
+        Self {
+            _inner: std::rc::Rc::new(WindowKeyListenerInner { window, closure }),
+        }
+    }
+}
+
+impl Drop for WindowKeyListenerInner {
+    fn drop(&mut self) {
+        let _ = self
+            .window
+            .remove_event_listener_with_callback("keydown", self.closure.as_ref().unchecked_ref());
+    }
+}
+
+/// Accessible modal dialog (WAI-ARIA APG dialog pattern):
+/// - Escape closes it
+/// - initial focus moves to the first form control inside the dialog
+/// - clicking the backdrop closes it; clicks inside do not propagate
 #[component]
 pub fn Modal(
     title: String,
@@ -13,6 +50,36 @@ pub fn Modal(
     children: Element,
     #[props(default = false)] wide: bool,
 ) -> Element {
+    // Escape-to-close listener, cleaned up when the modal unmounts.
+    use_hook(move || {
+        let window = web_sys::window().expect("browser window");
+        let closure = Closure::<dyn FnMut(KeyboardEvent)>::new(move |e: KeyboardEvent| {
+            if e.key() == "Escape" {
+                on_close.call(());
+            }
+        });
+        WindowKeyListener::new(window, closure)
+    });
+
+    // Initial focus: first form control in the dialog (if any).
+    use_effect(move || {
+        spawn(async move {
+            gloo_timers::future::TimeoutFuture::new(30).await;
+            let Some(doc) = web_sys::window().and_then(|w| w.document()) else {
+                return;
+            };
+            let Some(modal) = doc.query_selector(".modal").ok().flatten() else {
+                return;
+            };
+            let selector = "input:not([disabled]):not([type='hidden']), select:not([disabled]), textarea:not([disabled])";
+            if let Some(el) = modal.query_selector(selector).ok().flatten() {
+                if let Some(el) = el.dyn_ref::<HtmlElement>() {
+                    let _ = el.focus();
+                }
+            }
+        });
+    });
+
     rsx! {
         div {
             class: "modal-backdrop",
@@ -44,11 +111,34 @@ pub fn ToastHost() -> Element {
     let ctx = use_context::<AppCtx>();
     let toasts = ctx.toasts.read().clone();
     rsx! {
-        div { class: "toast-host", aria_live: "polite",
+        // Mirrors Sonner: polite live region, additions/text only, not atomic.
+        div {
+            class: "toast-host",
+            role: "region",
+            aria_label: "اعلان‌ها",
+            aria_live: "polite",
+            aria_relevant: "additions text",
+            aria_atomic: "false",
             for toast in toasts {
-                div { key: "{toast.id}", class: "toast glass toast-{toast.kind.css()}",
-                    span { class: "toast-bar" }
-                    span { class: "toast-msg", "{toast.message}" }
+                {
+                    let class = if toast.leaving {
+                        format!("toast glass toast-{} toast-leaving", toast.kind.css())
+                    } else {
+                        format!("toast glass toast-{}", toast.kind.css())
+                    };
+                    let kind_icon = match toast.kind {
+                        crate::state::ToastKind::Success => "check-circle",
+                        crate::state::ToastKind::Error => "alert",
+                        crate::state::ToastKind::Warning => "alert",
+                        crate::state::ToastKind::Info => "info",
+                    };
+                    rsx! {
+                        div { key: "{toast.id}", class: "{class}", role: "status",
+                            span { class: "toast-bar" }
+                            span { class: "toast-icon-wrap", Icon { name: kind_icon, size: 16 } }
+                            span { class: "toast-msg", "{toast.message}" }
+                        }
+                    }
                 }
             }
         }

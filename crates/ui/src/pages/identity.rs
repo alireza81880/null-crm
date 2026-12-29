@@ -230,13 +230,16 @@ pub fn Identity(token: String) -> Element {
                                         maxlength: "10",
                                         placeholder: "0012345679",
                                         dir: "ltr",
+                                        autocomplete: "off",
+                                        aria_invalid: if national_error.read().is_some() { "true" } else { "false" },
+                                        aria_describedby: "identity-national-id-error identity-national-id-hint",
                                         value: "{national_id}",
                                         oninput: move |e| national_id.set(e.value()),
                                     }
                                     if let Some(err) = national_error.read().as_ref() {
-                                        div { class: "field-error", "{err}" }
+                                        div { id: "identity-national-id-error", class: "field-error", role: "alert", "{err}" }
                                     }
-                                    div { class: "field-hint", "کد ملی فقط برای ثبت نوبت به‌صورت رمزنگاری‌شده ذخیره می‌شود و هرگز در تماس صوتی پرسیده نمی‌شود." }
+                                    div { id: "identity-national-id-hint", class: "field-hint", "کد ملی فقط برای ثبت نوبت به‌صورت رمزنگاری‌شده ذخیره می‌شود و هرگز در تماس صوتی پرسیده نمی‌شود." }
                                 }
                                 label { class: "checkbox-row",
                                     input {

@@ -81,6 +81,7 @@ pub fn Login() -> Element {
                                 r#type: "tel",
                                 inputmode: "numeric",
                                 autocomplete: "username",
+                                autofocus: true,
                                 maxlength: "11",
                                 placeholder: "09120000001",
                                 dir: "ltr",

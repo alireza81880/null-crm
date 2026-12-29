@@ -35,7 +35,13 @@ pub struct Toast {
     pub id: u64,
     pub kind: ToastKind,
     pub message: String,
+    /// True while the exit animation is playing.
+    pub leaving: bool,
 }
+
+/// Toast lifetime and exit animation duration (mirrors Sonner's 4000ms / 200ms defaults).
+pub const TOAST_LIFETIME_MS: u32 = 4000;
+pub const TOAST_EXIT_MS: u32 = 200;
 
 #[derive(Clone, PartialEq)]
 pub struct LiveEvent {
@@ -69,6 +75,7 @@ impl AppCtx {
                 id,
                 kind,
                 message: message.into(),
+                leaving: false,
             });
             if list.len() > 3 {
                 let overflow = list.len() - 3;
@@ -77,11 +84,21 @@ impl AppCtx {
         }
         let mut toasts = self.toasts;
         // `toast` can be called from JS callbacks (SSE EventSource handler) where no Dioxus
-        // scope is on the stack, so we use a plain JS timeout instead of a Dioxus task.
-        let timeout = gloo_timers::callback::Timeout::new(4000, move || {
-            toasts.write().retain(|t| t.id != id);
+        // scope is on the stack, so we use plain JS timeouts instead of Dioxus tasks.
+        // After 4s the toast enters its exit state, and it is removed 200ms later.
+        let exit_timer = gloo_timers::callback::Timeout::new(TOAST_LIFETIME_MS, move || {
+            {
+                let mut list = toasts.write();
+                if let Some(t) = list.iter_mut().find(|t| t.id == id) {
+                    t.leaving = true;
+                }
+            }
+            let remove_timer = gloo_timers::callback::Timeout::new(TOAST_EXIT_MS, move || {
+                toasts.write().retain(|t| t.id != id);
+            });
+            remove_timer.forget();
         });
-        timeout.forget();
+        exit_timer.forget();
     }
 
     pub fn user(&self) -> Option<User> {

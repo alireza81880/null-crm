@@ -8,8 +8,8 @@ use wasm_bindgen::JsCast;
 use web_sys::KeyboardEvent;
 
 use crate::api;
-use crate::components::{EmptyState, Loading, Modal};
-use crate::format::{event_label, fa, initials, relative_time, role_label, urlencode};
+use crate::components::{Loading, Modal};
+use crate::format::{event_label, fa, initials, relative_time, role_label, stage_label, urlencode};
 use crate::icons::Icon;
 use crate::pages::{sse, Route};
 use crate::state::AppCtx;
@@ -55,6 +55,18 @@ fn vertical_label(v: &str) -> &'static str {
     }
 }
 
+fn page_title(route: &Route) -> &'static str {
+    match route {
+        Route::Dashboard {} => "داشبورد",
+        Route::Leads {} => "سرنخ‌ها",
+        Route::Calendar {} => "تقویم",
+        Route::Settings {} => "تنظیمات",
+        Route::Login {} => "ورود",
+        Route::Identity { .. } => "تکمیل هویت نوبت",
+        _ => "صفحه پیدا نشد",
+    }
+}
+
 #[component]
 pub fn Shell() -> Element {
     let mut ctx = use_context::<AppCtx>();
@@ -74,6 +86,14 @@ pub fn Shell() -> Element {
             nav.replace(Route::Login {});
         }
     });
+
+    // Keep the document title in sync with the current page.
+    let title = page_title(&route);
+    use_effect(use_reactive((&title,), move |(title,)| {
+        if let Some(doc) = web_sys::window().and_then(|w| w.document()) {
+            doc.set_title(&format!("{title} | Null CRM"));
+        }
+    }));
 
     // Tenant accent theme (clinic = blue, real_estate = violet).
     let vertical = ctx
@@ -109,7 +129,9 @@ pub fn Shell() -> Element {
         });
     });
 
-    // Global Ctrl+K / Cmd+K shortcut.
+    // Global Ctrl+K / Cmd+K shortcut (matches the cmdk convention: e.key === 'k' && (metaKey || ctrlKey)).
+    // The listener is removed automatically when the shell unmounts, so login/logout cycles
+    // never leave duplicate listeners behind.
     use_hook(move || {
         let window = web_sys::window().unwrap();
         let cb = Closure::<dyn FnMut(KeyboardEvent)>::new(move |e: KeyboardEvent| {
@@ -119,8 +141,7 @@ pub fn Shell() -> Element {
                 ctx.palette_open.set(!current);
             }
         });
-        let _ = window.add_event_listener_with_callback("keydown", cb.as_ref().unchecked_ref());
-        cb.forget();
+        crate::components::WindowKeyListener::new(window, cb)
     });
 
     let palette_open = *ctx.palette_open.read();
@@ -140,6 +161,7 @@ pub fn Shell() -> Element {
         .as_ref()
         .map(|t| vertical_label(&t.vertical).to_string())
         .unwrap_or_default();
+    let tenant_slug = tenant.as_ref().map(|t| t.slug.clone()).unwrap_or_default();
     let event_count = ctx.events.read().len();
     let do_logout: Callback<()> = Callback::new(move |_| {
         spawn(async move {
@@ -151,7 +173,7 @@ pub fn Shell() -> Element {
 
     rsx! {
         div { class: "app-shell",
-            aside { class: "sidebar glass",
+            aside { class: "sidebar glass", aria_label: "ناوبری اصلی",
                 div { class: "sidebar-brand",
                     div { class: "brand-mark", Icon { name: "logo", size: 22 } }
                     div { class: "brand-text",
@@ -163,16 +185,22 @@ pub fn Shell() -> Element {
                     span { class: "tenant-dot" }
                     span { "{tenant_vertical}" }
                     span { class: "muted", "·" }
-                    span { class: "mono", dir: "ltr", "{tenant.as_ref().map(|t| t.slug.clone()).unwrap_or_default()}" }
+                    span { class: "mono", dir: "ltr", "{tenant_slug}" }
                 }
                 nav { class: "nav-list", aria_label: "منوی اصلی",
                     for item in nav_items() {
-                        Link {
-                            key: "{item.label}",
-                            to: item.route.clone(),
-                            class: if route == item.route { "nav-item active" } else { "nav-item" },
-                            span { class: "nav-icon", Icon { name: item.icon, size: 19 } }
-                            span { class: "nav-label", "{item.label}" }
+                        {
+                            let is_active = route == item.route;
+                            rsx! {
+                                Link {
+                                    key: "{item.label}",
+                                    to: item.route.clone(),
+                                    class: if is_active { "nav-item active" } else { "nav-item" },
+                                    aria_current: if is_active { "page" } else { "false" },
+                                    span { class: "nav-icon", Icon { name: item.icon, size: 20 } }
+                                    span { class: "nav-label", "{item.label}" }
+                                }
+                            }
                         }
                     }
                 }
@@ -187,7 +215,7 @@ pub fn Shell() -> Element {
                         class: "btn-icon",
                         r#type: "button",
                         aria_label: "خروج از حساب",
-                        title: "خروج",
+                        title: "خروج از حساب",
                         onclick: move |_| do_logout.call(()),
                         Icon { name: "logout", size: 18 }
                     }
@@ -214,6 +242,7 @@ pub fn Shell() -> Element {
                                 class: "btn-icon notif-btn",
                                 r#type: "button",
                                 aria_label: "رویدادهای زنده",
+                                aria_expanded: if notifications_open() { "true" } else { "false" },
                                 onclick: move |_| {
                                     let cur = *notifications_open.peek();
                                     notifications_open.set(!cur);
@@ -224,7 +253,7 @@ pub fn Shell() -> Element {
                                 }
                             }
                             if notifications_open() {
-                                div { class: "notif-panel glass",
+                                div { class: "notif-panel glass", role: "status", aria_live: "polite",
                                     div { class: "notif-head", "رویدادهای زنده" }
                                     if ctx.events.read().is_empty() {
                                         div { class: "notif-empty", "هنوز رویدادی نرسیده است." }
@@ -266,6 +295,15 @@ pub fn Shell() -> Element {
     }
 }
 
+#[derive(Clone, PartialEq)]
+enum PaletteAction {
+    Page(Route),
+    Lead(Uuid),
+}
+
+/// Command palette — accessible combobox + listbox (WAI-ARIA APG combobox pattern):
+/// ↑/↓ move the active option, Enter opens it, Escape closes the palette,
+/// DOM focus stays on the input while `aria-activedescendant` points at the active option.
 #[component]
 fn CommandPalette() -> Element {
     let mut ctx = use_context::<AppCtx>();
@@ -274,6 +312,7 @@ fn CommandPalette() -> Element {
     let mut results = use_signal(Vec::<Value>::new);
     let mut searching = use_signal(|| false);
     let mut search_error = use_signal(|| Option::<String>::None);
+    let mut active_index = use_signal(|| 0usize);
 
     // Focus the input when the palette opens.
     use_effect(move || {
@@ -297,23 +336,78 @@ fn CommandPalette() -> Element {
         ("تنظیمات", "settings", Route::Settings {}),
     ];
     let q = query.read().clone();
+    let lead_results = results.read().clone();
+
+    // Combined, ordered list of actions for keyboard navigation: pages first, then leads.
+    let mut actions: Vec<PaletteAction> = pages
+        .iter()
+        .map(|(_, _, route)| PaletteAction::Page(route.clone()))
+        .collect();
+    for lead in &lead_results {
+        if let Some(id) = lead
+            .get("id")
+            .and_then(|v| v.as_str())
+            .and_then(|s| Uuid::parse_str(s).ok())
+        {
+            actions.push(PaletteAction::Lead(id));
+        }
+    }
+    let actions_len = actions.len();
+    let active = if actions_len == 0 {
+        0
+    } else {
+        (*active_index.read()).min(actions_len - 1)
+    };
+    let active_id = if actions_len > 0 {
+        format!("palette-item-{active}")
+    } else {
+        String::new()
+    };
+
+    let activate: Callback<PaletteAction> = Callback::new(move |action: PaletteAction| {
+        let mut ctx = ctx;
+        ctx.palette_open.set(false);
+        match action {
+            PaletteAction::Page(route) => {
+                nav.push(route);
+            }
+            PaletteAction::Lead(id) => {
+                ctx.focus_lead.set(Some(id));
+                nav.push(Route::Leads {});
+            }
+        }
+    });
+
+    let actions_for_keys = actions.clone();
 
     rsx! {
         Modal {
             title: "جستجوی سریع",
             on_close: move |_| ctx.palette_open.set(false),
-            div { class: "palette",
+            div {
+                id: "palette-listbox",
+                class: "palette",
+                role: "listbox",
+                aria_label: "نتایج جستجو",
                 div { class: "palette-input-wrap",
                     span { class: "palette-search-icon", Icon { name: "search", size: 18 } }
                     input {
                         id: "palette-input",
                         class: "input palette-input",
                         r#type: "text",
+                        role: "combobox",
+                        aria_label: "جستجوی سریع",
+                        aria_expanded: "true",
+                        aria_controls: "palette-listbox",
+                        aria_autocomplete: "list",
+                        aria_activedescendant: "{active_id}",
                         placeholder: "نام سرنخ، شماره موبایل یا نام صفحه…",
+                        autocomplete: "off",
                         value: "{q}",
                         oninput: move |e| {
                             let value = e.value();
                             query.set(value.clone());
+                            active_index.set(0);
                             search_error.set(None);
                             let trimmed = value.trim().to_string();
                             if trimmed.chars().count() < 2 {
@@ -345,49 +439,76 @@ fn CommandPalette() -> Element {
                             });
                         },
                         onkeydown: move |e| {
-                            if e.key() == Key::Escape {
-                                ctx.palette_open.set(false);
+                            match e.key() {
+                                Key::Escape => {
+                                    ctx.palette_open.set(false);
+                                }
+                                Key::ArrowDown => {
+                                    e.prevent_default();
+                                    if actions_len > 0 {
+                                        active_index.set((active + 1) % actions_len);
+                                    }
+                                }
+                                Key::ArrowUp => {
+                                    e.prevent_default();
+                                    if actions_len > 0 {
+                                        active_index.set((active + actions_len - 1) % actions_len);
+                                    }
+                                }
+                                Key::Enter => {
+                                    e.prevent_default();
+                                    if let Some(action) = actions_for_keys.get(active).cloned() {
+                                        activate.call(action);
+                                    }
+                                }
+                                _ => {}
                             }
                         },
                     }
                 }
                 div { class: "palette-section-title", "صفحه‌ها" }
                 div { class: "palette-pages",
-                    for (label, icon, route) in pages {
-                        button {
-                            key: "{label}",
-                            class: "palette-item",
-                            r#type: "button",
-                            onclick: move |_| {
-                                let target = route.clone();
-                                ctx.palette_open.set(false);
-                                nav.push(target);
-                            },
-                            span { class: "palette-item-icon", Icon { name: icon, size: 17 } }
-                            span { "{label}" }
+                    for (idx, (label, icon, route)) in pages.iter().enumerate() {
+                        {
+                            let action = PaletteAction::Page(route.clone());
+                            let is_active = active == idx;
+                            rsx! {
+                                button {
+                                    key: "{label}",
+                                    id: "palette-item-{idx}",
+                                    class: if is_active { "palette-item selected" } else { "palette-item" },
+                                    r#type: "button",
+                                    role: "option",
+                                    aria_selected: if is_active { "true" } else { "false" },
+                                    onmouseenter: move |_| active_index.set(idx),
+                                    onclick: move |_| activate.call(action.clone()),
+                                    span { class: "palette-item-icon", Icon { name: icon, size: 17 } }
+                                    span { "{label}" }
+                                }
+                            }
                         }
                     }
                 }
                 div { class: "palette-section-title", "سرنخ‌ها" }
-                if searching() {
+                if q.trim().chars().count() < 2 {
+                    div { class: "palette-empty", "برای جستجوی سرنخ، حداقل ۲ کاراکتر بنویسید." }
+                } else if searching() {
                     Loading { label: "در حال جستجو…" }
                 } else if let Some(err) = search_error.read().as_ref() {
                     div { class: "field-error", "{err}" }
-                } else if q.trim().chars().count() >= 2 && results.read().is_empty() {
-                    EmptyState {
-                        title: format!("نتیجه‌ای برای «{}» پیدا نشد", q.trim()),
-                        body: "عبارت دیگری را امتحان کنید یا از صفحه سرنخ‌ها جستجو کنید.".to_string(),
-                        icon: "search",
-                    }
+                } else if lead_results.is_empty() {
+                    div { class: "palette-empty", "نتیجه‌ای برای «{q.trim()}» پیدا نشد." }
                 } else {
-                    for lead in results.read().iter() {
+                    for (i, lead) in lead_results.iter().enumerate() {
                         {
+                            let index = pages.len() + i;
                             let id = lead.get("id").and_then(|v| v.as_str()).unwrap_or("").to_string();
                             let name = lead
                                 .get("contact_name")
                                 .and_then(|v| v.as_str())
-                                .map(str::to_string)
-                                .unwrap_or_else(|| "بدون نام".to_string());
+                                .filter(|s| !s.is_empty())
+                                .unwrap_or("بدون نام")
+                                .to_string();
                             let phone = lead
                                 .get("phone")
                                 .and_then(|v| v.as_str())
@@ -398,25 +519,32 @@ fn CommandPalette() -> Element {
                                 .and_then(|v| v.as_str())
                                 .unwrap_or("new")
                                 .to_string();
-                            let lead_uuid = Uuid::parse_str(&id).ok();
+                            let lead_uuid = Uuid::parse_str(&id).unwrap_or_default();
+                            let action = PaletteAction::Lead(lead_uuid);
+                            let is_active = active == index;
                             rsx! {
                                 button {
                                     key: "{id}",
-                                    class: "palette-item",
+                                    id: "palette-item-{index}",
+                                    class: if is_active { "palette-item selected" } else { "palette-item" },
                                     r#type: "button",
-                                    onclick: move |_| {
-                                        ctx.focus_lead.set(lead_uuid);
-                                        ctx.palette_open.set(false);
-                                        nav.push(Route::Leads {});
-                                    },
+                                    role: "option",
+                                    aria_selected: if is_active { "true" } else { "false" },
+                                    onmouseenter: move |_| active_index.set(index),
+                                    onclick: move |_| activate.call(action.clone()),
                                     span { class: "palette-item-icon", Icon { name: "leads", size: 17 } }
                                     span { class: "palette-item-main", "{name}" }
                                     span { class: "mono muted", dir: "ltr", "{phone}" }
-                                    span { class: "badge badge-stage-{stage}", "{crate::format::stage_label(&stage)}" }
+                                    span { class: "badge badge-stage-{stage}", "{stage_label(&stage)}" }
                                 }
                             }
                         }
                     }
+                }
+                div { class: "palette-foot",
+                    span { kbd { "↑" } kbd { "↓" } " جابه‌جایی" }
+                    span { kbd { "Enter" } " باز کردن" }
+                    span { kbd { "Esc" } " بستن" }
                 }
             }
         }

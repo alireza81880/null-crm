@@ -63,7 +63,7 @@ pub fn connect(ctx: AppCtx, token: &str) {
                         id,
                         event: event_name.clone(),
                         at,
-                        data,
+                        data: data.clone(),
                         received_at: String::new(),
                     },
                 );
@@ -74,13 +74,29 @@ pub fn connect(ctx: AppCtx, token: &str) {
             let v = *ctx.data_version.read();
             ctx.data_version.set(v + 1);
             let (kind, msg) = match event_name.as_str() {
-                "call.created" => (ToastKind::Info, "تماس جدید ثبت شد"),
-                "lead.created" => (ToastKind::Success, "سرنخ جدید ایجاد شد"),
-                "lead.stage_changed" => (ToastKind::Info, "مرحله سرنخ تغییر کرد"),
-                "appointment.created" => (ToastKind::Info, "نوبت جدید ثبت شد"),
-                "appointment.confirmed" => (ToastKind::Success, "هویت مشتری تأیید و نوبت قطعی شد"),
-                "appointment.cancelled" => (ToastKind::Warning, "نوبت لغو شد"),
-                _ => (ToastKind::Info, "رویداد جدید"),
+                "call.created" => (ToastKind::Info, "تماس جدیدی ثبت شد".to_string()),
+                "lead.created" => (ToastKind::Success, "سرنخ جدیدی ثبت شد".to_string()),
+                "lead.stage_changed" => {
+                    let to = data
+                        .get("to")
+                        .or_else(|| data.get("stage"))
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("");
+                    (
+                        ToastKind::Info,
+                        format!(
+                            "سرنخ به مرحله «{}» منتقل شد",
+                            crate::format::stage_label(to)
+                        ),
+                    )
+                }
+                "appointment.created" => (ToastKind::Info, "نوبت جدیدی ثبت شد".to_string()),
+                "appointment.confirmed" => (
+                    ToastKind::Success,
+                    "هویت مشتری تأیید شد و نوبت قطعی شد".to_string(),
+                ),
+                "appointment.cancelled" => (ToastKind::Warning, "نوبتی لغو شد".to_string()),
+                _ => (ToastKind::Info, "رویداد جدیدی دریافت شد".to_string()),
             };
             ctx.toast(kind, msg);
         });

@@ -3,9 +3,11 @@
 
 use dioxus::prelude::*;
 use serde_json::{json, Value};
+use wasm_bindgen::closure::Closure;
+use web_sys::KeyboardEvent;
 
 use crate::api;
-use crate::components::{EmptyState, ErrorBanner, Loading, Modal};
+use crate::components::{EmptyState, ErrorBanner, Loading, Modal, WindowKeyListener};
 use crate::format::{fa_toman, relative_time, source_label, stage_label, truncate, urlencode};
 use crate::icons::Icon;
 use crate::state::{AppCtx, ToastKind};
@@ -37,12 +39,28 @@ fn set_lead_stage(list: &mut [Value], id: &str, stage: &str) {
     }
 }
 
-async fn move_stage(ctx: AppCtx, mut leads: Signal<Vec<Value>>, id: String, stage: &'static str) {
-    let current_stage = {
+async fn move_stage(
+    ctx: AppCtx,
+    mut leads: Signal<Vec<Value>>,
+    just_moved: Signal<Option<String>>,
+    mut announcement: Signal<String>,
+    id: String,
+    stage: &'static str,
+) {
+    let (current_stage, lead_name) = {
         let list = leads.read();
         list.iter()
             .find(|l| l.get("id").and_then(|v| v.as_str()) == Some(id.as_str()))
-            .map(|l| str_of(l, "stage").to_string())
+            .map(|l| {
+                (
+                    str_of(l, "stage").to_string(),
+                    l.get("contact_name")
+                        .and_then(|v| v.as_str())
+                        .filter(|s| !s.is_empty())
+                        .unwrap_or("بدون نام")
+                        .to_string(),
+                )
+            })
             .unwrap_or_default()
     };
     if current_stage == stage {
@@ -61,11 +79,15 @@ async fn move_stage(ctx: AppCtx, mut leads: Signal<Vec<Value>>, id: String, stag
     .await
     {
         Ok(_) => {
+            let message = format!("سرنخ «{lead_name}» به «{}» منتقل شد", stage_label(stage));
             let mut c = ctx;
-            c.toast(
-                ToastKind::Success,
-                format!("سرنخ به «{}» منتقل شد", stage_label(stage)),
-            );
+            c.toast(ToastKind::Success, message.clone());
+            announcement.set(message);
+            // Drop-flash animation on the moved card, then clear.
+            let mut moved = just_moved;
+            moved.set(Some(id));
+            let clear_timer = gloo_timers::callback::Timeout::new(450, move || moved.set(None));
+            clear_timer.forget();
         }
         Err(e) => {
             if !current_stage.is_empty() {
@@ -126,6 +148,8 @@ pub fn Leads() -> Element {
     let mut source_filter = use_signal(|| "all".to_string());
     let drag_lead = use_signal(|| Option::<String>::None);
     let mut drag_over = use_signal(|| Option::<String>::None);
+    let just_moved = use_signal(|| Option::<String>::None);
+    let announcement = use_signal(String::new);
 
     // create modal state
     let mut show_create = use_signal(|| false);
@@ -146,6 +170,17 @@ pub fn Leads() -> Element {
     let mut note_body = use_signal(String::new);
     let mut note_loading = use_signal(|| false);
     let mut detail_version = use_signal(|| 0u64);
+
+    // Escape closes the lead detail drawer (WAI-ARIA dialog pattern).
+    use_hook(move || {
+        let window = web_sys::window().expect("browser window");
+        let cb = Closure::<dyn FnMut(KeyboardEvent)>::new(move |e: KeyboardEvent| {
+            if e.key() == "Escape" && selected_id.read().is_some() {
+                selected_id.set(None);
+            }
+        });
+        WindowKeyListener::new(window, cb)
+    });
 
     // Load list on filter / live-event changes.
     use_effect(move || {
@@ -200,10 +235,11 @@ pub fn Leads() -> Element {
 
     rsx! {
         div { class: "page",
+            div { class: "sr-only", role: "status", aria_live: "polite", "{announcement}" }
             div { class: "page-head",
                 div {
                     h1 { class: "page-title", "سرنخ‌ها" }
-                    p { class: "page-sub", "قیف فروش و پذیرش — کارت‌ها را بکشید یا با Ctrl+جهت کیبورد جابه‌جا کنید" }
+                    p { class: "page-sub", "قیف فروش و پذیرش — کارت‌ها را بکشید یا با Ctrl + جهت کیبورد جابه‌جا کنید" }
                 }
                 div { class: "page-actions",
                     div { class: "kanban-toolbar",
@@ -211,6 +247,7 @@ pub fn Leads() -> Element {
                             input {
                                 class: "input",
                                 r#type: "search",
+                                aria_label: "جستجوی نام یا موبایل سرنخ",
                                 placeholder: "جستجوی نام یا موبایل…",
                                 value: "{query}",
                                 oninput: move |e| query.set(e.value()),
@@ -218,12 +255,18 @@ pub fn Leads() -> Element {
                         }
                         div { class: "kanban-filters", role: "group", aria_label: "فیلتر منبع",
                             for (value, label) in [("all", "همه منابع"), ("voice_call", "تماس صوتی"), ("manual", "ثبت دستی"), ("import", "ورود داده")] {
-                                button {
-                                    key: "{value}",
-                                    r#type: "button",
-                                    class: if source_filter.read().as_str() == value { "filter-chip active" } else { "filter-chip" },
-                                    onclick: move |_| source_filter.set(value.to_string()),
-                                    "{label}"
+                                {
+                                    let is_active = source_filter.read().as_str() == value;
+                                    rsx! {
+                                        button {
+                                            key: "{value}",
+                                            r#type: "button",
+                                            class: if is_active { "filter-chip active" } else { "filter-chip" },
+                                            aria_pressed: if is_active { "true" } else { "false" },
+                                            onclick: move |_| source_filter.set(value.to_string()),
+                                            "{label}"
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -248,6 +291,18 @@ pub fn Leads() -> Element {
 
             if loading() && total == 0 {
                 Loading { label: "در حال بارگذاری سرنخ‌ها…" }
+            } else if total == 0 && !has_filter {
+                EmptyState {
+                    title: "هنوز سرنخی ثبت نشده است".to_string(),
+                    body: "سرنخ‌ها هر تماس یا مشتری بالقوه را تا رسیدن به فروش پیگیری می‌کنند. اولین سرنخ را بسازید یا با دستیار صوتی یک تماس آزمایشی بگیرید.".to_string(),
+                    icon: "leads",
+                    action_label: "ساخت اولین سرنخ".to_string(),
+                    on_action: Some(EventHandler::new(move |_| {
+                        create_error.set(None);
+                        create_duplicate.set(None);
+                        show_create.set(true);
+                    })),
+                }
             } else if total == 0 && has_filter {
                 EmptyState {
                     title: format!("سرنخی مطابق جستجو پیدا نشد"),
@@ -284,7 +339,7 @@ pub fn Leads() -> Element {
                                         drag_over.set(None);
                                         if let Some(id) = drag_lead.read().clone() {
                                             spawn(async move {
-                                                move_stage(ctx, leads, id, stage).await;
+                                                move_stage(ctx, leads, just_moved, announcement, id, stage).await;
                                             });
                                         }
                                     },
@@ -298,16 +353,23 @@ pub fn Leads() -> Element {
                                             div { class: "kanban-empty", "سرنخی در این مرحله نیست" }
                                         }
                                         for lead in stage_leads {
-                                            LeadCard {
-                                                lead: lead,
-                                                leads_signal: leads,
-                                                on_open: move |id: String| { selected_id.set(Some(id)); },
-                                                drag_lead,
-                                                on_move: move |(id, target): (String, &'static str)| {
-                                                    spawn(async move {
-                                                        move_stage(ctx, leads, id, target).await;
-                                                    });
-                                                },
+                                            {
+                                                let flash = just_moved.read().as_deref() == Some(str_of(&lead, "id"));
+                                                rsx! {
+                                                    LeadCard {
+                                                        key: "{str_of(&lead, \"id\")}",
+                                                        lead: lead.clone(),
+                                                        leads_signal: leads,
+                                                        flash,
+                                                        on_open: move |id: String| { selected_id.set(Some(id)); },
+                                                        drag_lead,
+                                                        on_move: move |(id, target): (String, &'static str)| {
+                                                            spawn(async move {
+                                                                move_stage(ctx, leads, just_moved, announcement, id, target).await;
+                                                            });
+                                                        },
+                                                    }
+                                                }
                                             }
                                         }
                                     }
@@ -476,7 +538,7 @@ pub fn Leads() -> Element {
                 class: "drawer-backdrop",
                 onclick: move |_| selected_id.set(None),
             }
-            aside { class: "drawer glass", role: "dialog", aria_label: "جزئیات سرنخ",
+            aside { class: "drawer glass", role: "dialog", aria_modal: "true", aria_label: "جزئیات سرنخ",
                 {
                     let lead_opt = selected_lead.read().clone();
                     match lead_opt {
@@ -571,7 +633,7 @@ pub fn Leads() -> Element {
                                                             onclick: move |_| {
                                                                 let lid = lead_id_move.clone();
                                                                 spawn(async move {
-                                                                    move_stage(ctx, leads, lid, st).await;
+                                                                    move_stage(ctx, leads, just_moved, announcement, lid, st).await;
                                                                     detail_version += 1;
                                                                 });
                                                             },
@@ -673,6 +735,7 @@ pub fn Leads() -> Element {
 fn LeadCard(
     lead: Value,
     leads_signal: Signal<Vec<Value>>,
+    #[props(default = false)] flash: bool,
     on_open: EventHandler<String>,
     drag_lead: Signal<Option<String>>,
     on_move: EventHandler<(String, &'static str)>,
@@ -718,13 +781,19 @@ fn LeadCard(
     let id_prev = id.clone();
     let id_next = id.clone();
 
+    let card_class = match (dragging, flash) {
+        (true, _) => "lead-card dragging",
+        (false, true) => "lead-card drop-flash",
+        (false, false) => "lead-card",
+    };
+
     rsx! {
         div {
             key: "{id}",
-            class: if dragging { "lead-card dragging" } else { "lead-card" },
+            class: "{card_class}",
             tabindex: "0",
             role: "button",
-            aria_label: format!("سرنخ {name}"),
+            aria_label: format!("سرنخ {} — مرحله {}", name, stage_label(&stage)),
             draggable: "true",
             ondragstart: move |_| drag_lead.set(Some(id_drag.clone())),
             ondragend: move |_| drag_lead.set(None),

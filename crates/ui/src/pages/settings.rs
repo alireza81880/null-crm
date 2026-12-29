@@ -338,8 +338,8 @@ fn ServicesTab() -> Element {
                                             button {
                                                 class: "btn-icon",
                                                 r#type: "button",
-                                                aria_label: "ویرایش خدمت",
-                                                title: "ویرایش",
+                                                aria_label: format!("ویرایش خدمت {svc_name}"),
+                                                title: "ویرایش خدمت",
                                                 onclick: move |_| {
                                                     let svc = svc_for_edit.clone();
                                                     edit_id.set(Some(edit_id_btn.clone()));
@@ -355,8 +355,8 @@ fn ServicesTab() -> Element {
                                                 button {
                                                     class: "btn-icon",
                                                     r#type: "button",
-                                                    aria_label: "غیرفعال‌سازی خدمت",
-                                                    title: "غیرفعال‌سازی",
+                                                    aria_label: format!("غیرفعال‌سازی خدمت {svc_name}"),
+                                                    title: "غیرفعال‌سازی خدمت",
                                                     onclick: move |_| {
                                                         let id = id_deact.clone();
                                                         spawn(async move {
@@ -625,6 +625,7 @@ fn ResourcesTab() -> Element {
                                                 button {
                                                     class: "btn btn-ghost btn-xs",
                                                     r#type: "button",
+                                                    aria_label: format!("ویرایش منبع {rname}"),
                                                     onclick: move |_| {
                                                         let res = res_edit.clone();
                                                         edit_id.set(Some(id_edit.clone()));
@@ -639,6 +640,7 @@ fn ResourcesTab() -> Element {
                                                 button {
                                                     class: "btn btn-ghost btn-xs",
                                                     r#type: "button",
+                                                    aria_label: format!("ساعات کاری منبع {rname}"),
                                                     onclick: move |_| open_hours.call((id_hours.clone(), rname_hours.clone())),
                                                     Icon { name: "clock", size: 13 }
                                                     "ساعات کاری"
@@ -782,6 +784,7 @@ fn ResourcesTab() -> Element {
                                         div { key: "{idx}", class: "hours-row",
                                             select {
                                                 class: "input",
+                                                aria_label: "روز هفته",
                                                 onchange: {
                                                     let mut row0 = row_current.clone();
                                                     move |e| {
@@ -801,12 +804,14 @@ fn ResourcesTab() -> Element {
                                             input {
                                                 class: "input input-ltr",
                                                 r#type: "time",
+                                                aria_label: "ساعت شروع",
                                                 value: "{row.start}",
                                                 onchange: move |e| { let mut r = hours.read()[idx].clone(); r.start = e.value(); hours.write()[idx] = r; },
                                             }
                                             input {
                                                 class: "input input-ltr",
                                                 r#type: "time",
+                                                aria_label: "ساعت پایان",
                                                 value: "{row.end}",
                                                 onchange: move |e| { let mut r = hours.read()[idx].clone(); r.end = e.value(); hours.write()[idx] = r; },
                                             }
@@ -969,6 +974,7 @@ fn UsersTab() -> Element {
                                             select {
                                                 class: "input",
                                                 style: "width: 128px",
+                                                aria_label: format!("نقش {uname}"),
                                                 onchange: {
                                                     let uid = uid.clone();
                                                     let old_role = urole.clone();
@@ -1155,7 +1161,7 @@ fn WebhooksTab() -> Element {
                                             button {
                                                 class: "btn-icon",
                                                 r#type: "button",
-                                                aria_label: "غیرفعال‌سازی وب‌هوک",
+                                                aria_label: format!("غیرفعال‌سازی وب‌هوک {hurl}"),
                                                 onclick: move |_| {
                                                     let hid = hid.clone();
                                                     spawn(async move {
