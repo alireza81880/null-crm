@@ -1,0 +1,8 @@
+/target
+**/*.rs.bk
+.env
+.cargo/
+crates/ui/dist
+crates/ui/.dioxus
+crates/ui/target
+*.log
