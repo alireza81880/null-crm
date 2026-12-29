@@ -10,7 +10,9 @@ name = "null-crm-ui"
 path = "src/main.rs"
 
 [dependencies]
-dioxus = { version = "0.7", features = ["web", "router"] }
+# `default-features = false` drops `devtools`, so the built web app never tries to open the
+# `/_dioxus` hot-reload WebSocket outside `dx serve`.
+dioxus = { version = "0.7", default-features = false, features = ["web", "router", "macro", "html", "signals", "hooks", "launch", "document", "asset", "logger"] }
 null-crm-shared = { path = "../shared" }
 serde = { workspace = true }
 serde_json = { workspace = true }
