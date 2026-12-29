@@ -1,0 +1,6 @@
+# Reverse proxy in front of the Null CRM server.
+# For production TLS, replace :80 with your domain, e.g. `api.nullcrm.ir { ... }`
+# and Caddy will obtain and renew certificates automatically.
+:80 {
+	reverse_proxy server:8080
+}

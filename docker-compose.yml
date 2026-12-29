@@ -1,0 +1,57 @@
+# Null CRM — local / pilot stack: Caddy → server:8080 → postgres:5432
+# Required env (also read from .env next to this file):
+#   JWT_SECRET, FIELD_ENCRYPTION_KEY
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_ADMIN_USER:-null_admin}
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:-null_admin_dev}
+      POSTGRES_DB: ${POSTGRES_DB:-null_crm}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:-null_crm_app_dev}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./docker/postgres-init.sh:/docker-entrypoint-initdb.d/10-app-role.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_ADMIN_USER:-null_admin} -d ${POSTGRES_DB:-null_crm}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  server:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://null_crm_app:${APP_DB_PASSWORD:-null_crm_app_dev}@postgres:5432/${POSTGRES_DB:-null_crm}
+      DATABASE_ADMIN_URL: postgres://${POSTGRES_ADMIN_USER:-null_admin}:${POSTGRES_ADMIN_PASSWORD:-null_admin_dev}@postgres:5432/${POSTGRES_DB:-null_crm}
+      BIND_ADDR: 0.0.0.0:8080
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET (min 32 chars) in .env}
+      FIELD_ENCRYPTION_KEY: ${FIELD_ENCRYPTION_KEY:?set FIELD_ENCRYPTION_KEY (32-byte base64 or 64-char hex) in .env}
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:8080}
+      APP_ENV: ${APP_ENV:-development}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      JOBS_ENABLED: "true"
+      # Optional: built Dioxus web UI (dx build --web output) mounted below.
+      UI_DIST_DIR: /srv/ui
+    volumes:
+      - ./crates/ui/dist:/srv/ui:ro
+    ports:
+      - "8080:8080"
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - server
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+    ports:
+      - "80:80"
+
+volumes:
+  pgdata:
